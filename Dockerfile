@@ -254,6 +254,26 @@ RUN R CMD INSTALL /usr/local/src/BITEV2_0.1.0.tar.gz \
     && R -q -e 'if (!requireNamespace("BITEV2", quietly=TRUE)) quit(status=1)' \
     && rm /usr/local/src/BITEV2_0.1.0.tar.gz
 
+# --- GENE-SET ENRICHMENT ---
+# Gene-set sources for Arabidopsis best hits (KEGG REST, TAIR annotation) and fast rank-based GSEA;
+# only missing packages are installed, so GO.db/topGO and the rest stay as they are
+RUN R -q -e "p <- setdiff(c('KEGGREST', 'org.At.tair.db', 'fgsea', 'qvalue'), rownames(installed.packages())); if (length(p)) BiocManager::install(p, update=FALSE, ask=FALSE)" \
+    && R -q -e "for (p in c('KEGGREST', 'org.At.tair.db', 'fgsea', 'qvalue')) if (!requireNamespace(p, quietly=TRUE)) quit(status=1)" \
+    && rm -rf /tmp/downloaded_packages/ /tmp/*.rds
+
+# polysel (Daub et al. 2013, 2017): gene-set enrichment for polygenic selection; not an R package,
+# a script to source: source("/usr/share/polysel/R/polysel.R"). Needs qvalue, igraph, Matrix
+RUN git clone https://github.com/CMPG/polysel.git /usr/share/polysel \
+    && git -C /usr/share/polysel checkout 00ef838cefd859f1e2d6a34e30184b27e4bf6fa9 \
+    && rm -rf /usr/share/polysel/.git \
+    && R -q -e "source('/usr/share/polysel/R/polysel.R'); for (p in c('qvalue', 'igraph', 'Matrix')) if (!requireNamespace(p, quietly=TRUE)) quit(status=1); if (!exists('EnrichmentAnalysis')) quit(status=1)"
+
+# Gowinda 1.12 (Kofler & Schloetterer 2012): gene-set enrichment for Pool-seq, corrects for gene length
+RUN wget https://sourceforge.net/projects/gowinda/files/Gowinda-1.12.jar/download -O /usr/share/java/gowinda.jar \
+    && echo "bbbb462dbb28e04eff826fa97885c2ac962c4a111fe693e157b017cb2d1df0b2  /usr/share/java/gowinda.jar" | sha256sum -c - \
+    && printf '#!/bin/sh\nexec java $JAVA_OPTS -jar /usr/share/java/gowinda.jar "$@"\n' > /usr/local/bin/gowinda \
+    && chmod +x /usr/local/bin/gowinda
+
 	# 7. FINAL CLEANUP
 WORKDIR /home/rstudio
 RUN ldconfig
